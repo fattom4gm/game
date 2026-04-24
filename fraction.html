@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لعبة خط الأعداد - من اليسار إلى اليمين</title>
+    <style>
+        :root {
+            --primary-pink: #ff80ab;
+            --soft-blue: #a6c1ee;
+            --success-green: #66bb6a;
+            --dark-gray: #444;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #fbc2eb 0%, #a6c1ee 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        h1 { color: #fff; text-shadow: 2px 2px 4px rgba(0,0,0,0.2); margin-bottom: 40px; }
+
+        .game-container {
+            background: white;
+            padding: 50px;
+            border-radius: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            width: 90%;
+            max-width: 950px;
+            text-align: center;
+        }
+
+        #message {
+            font-size: 1.6em;
+            font-weight: bold;
+            color: #555;
+            margin-bottom: 40px;
+            min-height: 40px;
+            transition: color 0.3s;
+        }
+
+        /* خط الأعداد معدل ليبدأ من اليسار */
+        .number-line-wrapper {
+            position: relative;
+            height: 150px;
+            margin: 20px 40px;
+            /* قلب الاتجاه داخلياً ليكون الصفر يساراً */
+            direction: ltr; 
+        }
+
+        .line {
+            height: 4px;
+            background: var(--dark-gray);
+            width: 100%;
+            position: absolute;
+            top: 50%;
+            border-radius: 2px;
+        }
+
+        /* الأسهم */
+        .line::before, .line::after {
+            content: '';
+            position: absolute;
+            top: -8px;
+            border: 10px solid transparent;
+        }
+        .line::before { border-right-color: var(--dark-gray); left: -15px; }
+        .line::after { border-left-color: var(--dark-gray); right: -15px; }
+
+        .tick {
+            position: absolute;
+            width: 2px;
+            height: 25px;
+            background: var(--dark-gray);
+            top: -10px;
+        }
+
+        .tick-label {
+            position: absolute;
+            top: 30px;
+            transform: translateX(-50%);
+            font-weight: bold;
+            font-size: 1.2em;
+            color: #333;
+        }
+
+        .drop-zone {
+            position: absolute;
+            width: 55px;
+            height: 55px;
+            border: 2px dashed #bbb;
+            border-radius: 50%;
+            top: -27px;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f9f9f9;
+            transition: all 0.3s;
+        }
+
+        .drop-zone.correct {
+            border: none;
+            background: var(--success-green);
+            color: white;
+            font-weight: bold;
+            box-shadow: 0 4px 10px rgba(102, 187, 106, 0.4);
+        }
+
+        .numbers-dock {
+            margin-top: 60px;
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .draggable-number {
+            width: 60px;
+            height: 60px;
+            background: var(--primary-pink);
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 1.1em;
+            cursor: grab;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            user-select: none;
+            transition: transform 0.2s;
+        }
+
+        .draggable-number:active { transform: scale(1.1); cursor: grabbing; }
+
+        .celebration {
+            animation: bounce 0.5s infinite alternate;
+        }
+
+        @keyframes bounce { from { transform: scale(1); } to { transform: scale(1.05); } }
+    </style>
+</head>
+<body>
+
+    <h1>✨ مبدعات الرياضيات ✨</h1>
+
+    <div class="game-container">
+        <div id="message">اسحبي الأرقام إلى مكانها الصحيح على الخط</div>
+
+        <div class="number-line-wrapper">
+            <div class="line" id="line"></div>
+        </div>
+
+        <div class="numbers-dock" id="dock"></div>
+    </div>
+
+    <script>
+        const values = [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6];
+        const fixedValues = [0, 0.2, 1.0, 1.6];
+        const draggableValues = [0.4, 0.6, 0.8, 1.2, 1.4];
+        let correctCount = 0;
+
+        const line = document.getElementById('line');
+        const dock = document.getElementById('dock');
+        const message = document.getElementById('message');
+
+        // بناء خط الأعداد (الصفر على اليسار)
+        values.forEach((val, index) => {
+            const pos = (index / (values.length - 1)) * 100;
+            
+            // العلامات
+            const tick = document.createElement('div');
+            tick.className = 'tick';
+            tick.style.left = pos + '%'; // تحديد الموقع من اليسار
+            line.appendChild(tick);
+
+            if (fixedValues.includes(val)) {
+                const label = document.createElement('div');
+                label.className = 'tick-label';
+                label.style.left = pos + '%';
+                label.innerText = val === 0 ? "0" : val.toFixed(1);
+                line.appendChild(label);
+            } else {
+                const zone = document.createElement('div');
+                zone.className = 'drop-zone';
+                zone.style.left = pos + '%';
+                zone.dataset.value = val.toFixed(1);
+                zone.ondragover = e => e.preventDefault();
+                zone.ondrop = handleDrop;
+                line.appendChild(zone);
+            }
+        });
+
+        // توزيع الأرقام المسحوبة بشكل عشوائي
+        [...draggableValues].sort(() => Math.random() - 0.5).forEach(val => {
+            const num = document.createElement('div');
+            num.className = 'draggable-number';
+            num.draggable = true;
+            num.innerText = val.toFixed(1);
+            num.id = 'val-' + val.toFixed(1);
+            num.ondragstart = e => e.dataTransfer.setData('text', val.toFixed(1));
+            dock.appendChild(num);
+        });
+
+        function handleDrop(e) {
+            e.preventDefault();
+            const draggedVal = e.dataTransfer.getData('text');
+            const targetVal = e.target.dataset.value;
+
+            if (draggedVal === targetVal) {
+                if(!e.target.classList.contains('correct')) {
+                    e.target.innerText = draggedVal;
+                    e.target.classList.add('correct');
+                    document.getElementById('val-' + draggedVal).style.visibility = 'hidden';
+                    correctCount++;
+                    updateMessage("إجابة رائعة! استمري يا ذكية 🌟", "#2e7d32");
+                    checkWin();
+                }
+            } else {
+                updateMessage("حاولي مرة أخرى، أنتِ تستطيعين! 💪", "#d32f2f");
+            }
+        }
+
+        function updateMessage(txt, color) {
+            message.innerText = txt;
+            message.style.color = color;
+            if(correctCount < draggableValues.length) {
+                setTimeout(() => {
+                    message.innerText = "اسحبي الأرقام إلى مكانها الصحيح على الخط";
+                    message.style.color = "#555";
+                }, 2000);
+            }
+        }
+
+        function checkWin() {
+            if (correctCount === draggableValues.length) {
+                message.innerHTML = "🎊 مبروك يا بطلة! لقد أكملتِ خط الأعداد بنجاح 🎊";
+                message.classList.add('celebration');
+                document.body.style.background = "linear-gradient(135deg, #fff9c4 0%, #ffecb3 100%)";
+            }
+        }
+    </script>
+</body>
+</html>
